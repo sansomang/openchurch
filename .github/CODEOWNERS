@@ -1,0 +1,13 @@
+# Temporary joint reviewers until module teams are assigned.
+* @sansomang-admin @twoyongs
+/web/ @sansomang-admin @twoyongs
+/api/ @sansomang-admin @twoyongs
+/db/ @sansomang-admin @twoyongs
+/portal/ @sansomang-admin @twoyongs
+/ai/ @sansomang-admin @twoyongs
+/broadcast/ @sansomang-admin @twoyongs
+/infra/ @sansomang-admin @twoyongs
+/deploy/ @sansomang-admin @twoyongs
+/examples/ @sansomang-admin @twoyongs
+/docs/ @sansomang-admin @twoyongs
+/.github/ @sansomang-admin @twoyongs
