@@ -1,0 +1,59 @@
+name: OpenChurch CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  repository:
+    name: openchurch-repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Validate repository, links and examples
+        run: |
+          python3 -I - <<'PY'
+          import json, re, subprocess
+          from pathlib import Path
+          from urllib.parse import unquote, urlsplit
+
+          files = [Path(s) for s in subprocess.check_output(
+              ["git", "ls-files", "-z"], text=True).split("\0") if s]
+          errors = []
+          required = ["README.md", "LICENSE", "CONTRIBUTING.md", "SECURITY.md", ".github/CODEOWNERS"]
+          for name in required:
+              if Path(name) not in files or not Path(name).read_text().strip():
+                  errors.append(f"Missing or empty: {name}")
+          for p in files:
+              if p.is_symlink() or not p.is_file():
+                  errors.append(f"Review non-regular file: {p}")
+                  continue
+              if (p.name == ".env" or (p.name.startswith(".env.") and p.name not in (".env.example", ".env.sample"))
+                  or p.suffix.lower() in {".pem", ".pfx", ".key", ".p12", ".tfstate"}
+                  or p.name.endswith(".tfstate.backup")):
+                  errors.append(f"Sensitive filename: {p}")
+              if p.suffix == ".json":
+                  try:
+                      json.loads(p.read_text())
+                  except ValueError as exc:
+                      errors.append(f"{p}: {exc}")
+              if p.suffix == ".md":
+                  for link in re.findall(r"\]\(([^\s)]+)\)", p.read_text()):
+                      u = urlsplit(link)
+                      if u.scheme or u.netloc or not u.path or u.path.startswith("/"):
+                          continue
+                      target = (p.parent / unquote(u.path)).resolve()
+                      if not target.is_relative_to(Path.cwd()) or not target.exists():
+                          errors.append(f"Broken local link in {p}: {link}")
+          owners = Path(".github/CODEOWNERS").read_text().splitlines()
+          if not any(line.startswith("* @") for line in owners):
+              errors.append("Missing fallback code owner")
+          if errors:
+              raise SystemExit("\n".join(errors))
+          print(f"Checked {len(files)} tracked files")
+          PY
