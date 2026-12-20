@@ -100,7 +100,7 @@ public class AdminAuthService implements ApplicationRunner {
         Optional<AdminRow> userOpt = jdbc.sql("""
                 SELECT admin_user_id, username, password_hash, display_name, role_code
                 FROM admin_user
-                WHERE username = :u AND is_active = TRUE
+                WHERE username = :u AND is_active = TRUE AND role_code = 'ADMIN'
                 """)
                 .param("u", username.trim())
                 .query((rs, rowNum) -> new AdminRow(
@@ -157,6 +157,7 @@ public class AdminAuthService implements ApplicationRunner {
                 WHERE s.session_token_hash = :hash
                   AND s.expires_at > NOW()
                   AND u.is_active = TRUE
+                  AND u.role_code = 'ADMIN'
                 """)
                 .param("hash", hash)
                 .query((rs, rowNum) -> new AdminPrincipal(
