@@ -1,0 +1,32 @@
+http:
+  middlewares:
+    security-headers:
+      headers:
+        contentTypeNosniff: true
+        frameDeny: true
+        referrerPolicy: no-referrer
+
+  routers:
+    openchurch-api:
+      rule: "PathPrefix(`/api`)"
+      entryPoints: [web]
+      priority: 100
+      middlewares: [security-headers]
+      service: openchurch-api
+
+    openchurch-web:
+      rule: "PathPrefix(`/`)"
+      entryPoints: [web]
+      priority: 10
+      middlewares: [security-headers]
+      service: openchurch-web
+
+  services:
+    openchurch-api:
+      loadBalancer:
+        servers:
+          - url: "http://openchurch-api:8080"
+    openchurch-web:
+      loadBalancer:
+        servers:
+          - url: "http://openchurch-web:8080"

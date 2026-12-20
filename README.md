@@ -4,23 +4,53 @@
 
 OpenChurch is an open-source digital ministry platform developed by Sansomang Church. Our mission is to help churches worldwide use technology for worship, discipleship, fellowship, and community outreach.
 
-**개발 상태** 현재는 저장소 구조와 설계 문서를 준비하는 단계입니다. 실행 가능한 제품과 설치 이미지는 아직 제공하지 않습니다.
+**개발 상태 (`v0.01`)** OpenChurch 포털(`web/`, `api/`, `db/`, `deploy/`, `compose.yaml`)의 로컬 Docker Compose 실행 버전 `v0.01`을 최초 등록했습니다.
 
 ## 저장소 둘러보기
 
 | 경로 | 담당 범위 |
 |---|---|
-| [web](web/) | 교회 홈페이지와 관리 화면 |
-| [api](api/) | 홈페이지 업무 API와 권한 검사 |
-| [db](db/) | 데이터 표준, Flyway 변경과 명세 |
+| [web](web/) | OpenChurch 포털 공개 화면(`/`) 및 관리자 SPA(`/admin`) — React 19 · TypeScript · Vite · Nginx |
+| [api](api/) | 실시간 환율 조회, 교회 AI 계정 신청, 관리자 인증·게시판 API — Java 25 LTS · Spring Boot 4.2 · Flyway |
+| [db](db/) | 데이터 표준, 역할 분리 초기화 스크립트(`openchurch_app`/`openchurch_migrate`) |
 | [portal](portal/) | 프로젝트 소개와 릴리스 안내 |
 | [ai](ai/) | 공통 AI 제공자 연동 |
 | [broadcast](broadcast/) | 예배 방송 장비 통합 제어 |
 | [infra](infra/) | 인프라 구성 예제 |
-| [deploy](deploy/) | 설치와 복구 예제 |
+| [deploy](deploy/) | 로컬 Traefik v3.3 라우팅 및 설치·복구 예제 |
 | [examples](examples/) | 가상 교회 설정 예제 |
 | [docs](docs/) | 설치·개발·운영 문서 |
-| [.github](.github/) | 기여와 변경 검토 양식 |
+| [.github](.github/) | 기여와 변경 검토 양식, CI 워크플로 |
+
+## v0.01 로컬 스택 구성
+
+| 서비스 | 기술 스택 | 연결 Docker 망 | 역할 |
+|---|---|---|---|
+| `openchurch-traefik` | Traefik v3.3 (파일 프로바이더) | `openchurch-web`, `openchurch-api` | 로컬 엣지 라우팅 (`/`·`/admin` → web, `/api` → api) |
+| `openchurch-web` | React 19 · TypeScript · Vite 7 · Node 26 LTS · Nginx | `openchurch-web` | 공개 포털(`/`) 및 관리자 콘솔(`/admin`) |
+| `openchurch-api` | Java 25 LTS · Spring Boot 4.2 · Flyway (`V1`~`V4`) | `openchurch-api`, `openchurch-db` | 실시간 환율, AI 계정 신청 DB 등록, 관리자 인증·게시판 API |
+| `openchurch-db` | PostgreSQL 18 (`--data-checksums`, `wal_log_hints=on`) | `openchurch-db` (`internal: true`) | `openchurch_db` 전용 인스턴스 (DDL/DML 계정 분리) |
+
+### 주요 기능 (`v0.01`)
+- **동역자 모집 안내**: 14개 역할별 현재 참여자 현황(비식별 닉네임·인원 표시), OpenTest 전후 비교 체험, 지원 버튼 준비 중 안내
+- **교회 AI 계정 신청 (`Anthropic` · `OpenAI`)**:
+  - `GET /api/exchange-rate` 실시간 USD/KRW 환율 조회 및 원화 산정(100원 단위 절상)
+  - 익월 월간(1일~말일)·연간(1월 1일~12월 31일) 및 중도 신청(신청일+1 일할계산) 지원, 과거월 신청 차단
+  - 신청자 이름·연락처·AI 사용 계정(`xxx@sansomang.com`, 포탈메일 가능) DB 저장 (`POST /api/ai-applications`)
+- **관리자 콘솔 (`/admin`)**:
+  - BCrypt 인증 + HttpOnly 세션 쿠키 기반 로그인
+  - AI 계정 신청 내역 조회·검색·상태/메모 관리·CSV 내보내기 및 관리자 게시판(리치 텍스트 에디터) CRUD
+
+## 로컬 실행 방법
+
+```bash
+cp .env.example .env
+# .env 파일에서 DB 및 관리자 비밀번호를 변경하세요.
+docker compose up -d --build
+```
+
+- 포털 메인: `http://localhost:8220`
+- 관리자 페이지: `http://localhost:8220/admin` (로컬 예시 기본값은 [.env.example](.env.example) 참고)
 
 ## 시작하기
 

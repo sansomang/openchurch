@@ -1,0 +1,41 @@
+server:
+  port: 8080
+  forward-headers-strategy: framework
+
+spring:
+  application:
+    name: openchurch-api
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://openchurch-db:5432/openchurch_db}
+    username: ${SPRING_DATASOURCE_USERNAME:openchurch_app}
+    password: ${SPRING_DATASOURCE_PASSWORD:openchurch_app_local}
+    hikari:
+      maximum-pool-size: 10
+      connection-timeout: 5000
+  flyway:
+    enabled: true
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://openchurch-db:5432/openchurch_db}
+    user: ${OPENCHURCH_DB_MIGRATE_USER:openchurch_migrate}
+    password: ${OPENCHURCH_DB_MIGRATE_PASSWORD:openchurch_migrate_local}
+    locations: classpath:db/migration
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+openchurch:
+  admin:
+    username: ${OPENCHURCH_ADMIN_USERNAME:admin}
+    password: ${OPENCHURCH_ADMIN_PASSWORD:openchurch-admin-2026!}
+    display-name: ${OPENCHURCH_ADMIN_DISPLAY_NAME:산소망교회 관리자}
+    cookie-secure: ${OPENCHURCH_COOKIE_SECURE:false}
+    session-hours: 12
+  fx:
+    fallback-rate: ${OPENCHURCH_FX_FALLBACK_RATE:1400.00}
+    cache-minutes: 10

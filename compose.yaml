@@ -1,0 +1,108 @@
+name: openchurch
+
+services:
+  openchurch-traefik:
+    image: traefik:v3.3
+    container_name: openchurch-traefik
+    restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    ports:
+      - "127.0.0.1:${OPENCHURCH_PORT:-8220}:80"
+    volumes:
+      - ./deploy/traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ./deploy/traefik/routes.yml:/etc/traefik/dynamic/routes.yml:ro
+    depends_on:
+      openchurch-web:
+        condition: service_started
+      openchurch-api:
+        condition: service_healthy
+    networks:
+      - openchurch-web
+      - openchurch-api
+
+  openchurch-web:
+    build:
+      context: ./web
+    image: openchurch-web:0.1.0
+    container_name: openchurch-web
+    restart: unless-stopped
+    networks:
+      - openchurch-web
+
+  openchurch-api:
+    build:
+      context: ./api
+    image: openchurch-api:0.1.0
+    container_name: openchurch-api
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Seoul
+      SPRING_DATASOURCE_URL: jdbc:postgresql://openchurch-db:5432/openchurch_db
+      SPRING_DATASOURCE_USERNAME: openchurch_app
+      SPRING_DATASOURCE_PASSWORD: ${OPENCHURCH_DB_APP_PASSWORD:-openchurch_app_local_2026}
+      OPENCHURCH_DB_MIGRATE_USER: openchurch_migrate
+      OPENCHURCH_DB_MIGRATE_PASSWORD: ${OPENCHURCH_DB_MIGRATE_PASSWORD:-openchurch_migrate_local_2026}
+      OPENCHURCH_ADMIN_USERNAME: ${OPENCHURCH_ADMIN_USERNAME:-admin}
+      OPENCHURCH_ADMIN_PASSWORD: ${OPENCHURCH_ADMIN_PASSWORD:-openchurch-admin-2026!}
+      OPENCHURCH_ADMIN_DISPLAY_NAME: ${OPENCHURCH_ADMIN_DISPLAY_NAME:-산소망교회 관리자}
+      OPENCHURCH_COOKIE_SECURE: ${OPENCHURCH_COOKIE_SECURE:-false}
+      OPENCHURCH_FX_FALLBACK_RATE: ${OPENCHURCH_FX_FALLBACK_RATE:-1400.00}
+    depends_on:
+      openchurch-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "bash -ec 'exec 3<>/dev/tcp/127.0.0.1/8080; printf \"GET /actuator/health/readiness HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n\" >&3; read -r status <&3; [[ $$status == *\" 200 \"* ]]'"]
+      interval: 5s
+      timeout: 4s
+      retries: 25
+    networks:
+      - openchurch-api
+      - openchurch-db
+
+  openchurch-db:
+    image: postgres:18-alpine
+    container_name: openchurch-db
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Seoul
+      POSTGRES_DB: openchurch_db
+      POSTGRES_USER: ${OPENCHURCH_DB_SUPERUSER:-postgres}
+      POSTGRES_PASSWORD: ${OPENCHURCH_DB_SUPERUSER_PASSWORD:-openchurch_pg_super_local_2026}
+      POSTGRES_INITDB_ARGS: "--data-checksums"
+      OPENCHURCH_DB_MIGRATE_PASSWORD: ${OPENCHURCH_DB_MIGRATE_PASSWORD:-openchurch_migrate_local_2026}
+      OPENCHURCH_DB_APP_PASSWORD: ${OPENCHURCH_DB_APP_PASSWORD:-openchurch_app_local_2026}
+    command: ["postgres", "-c", "wal_log_hints=on", "-c", "timezone=Asia/Seoul"]
+    volumes:
+      - openchurch-db-data:/var/lib/postgresql
+      - ./db/init/001-bootstrap-roles.sh:/docker-entrypoint-initdb.d/001-bootstrap-roles.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${OPENCHURCH_DB_SUPERUSER:-postgres} -d openchurch_db"]
+      interval: 4s
+      timeout: 5s
+      retries: 20
+    networks:
+      - openchurch-db
+
+networks:
+  openchurch-web:
+    name: openchurch-web
+    ipam:
+      config:
+        - subnet: 172.20.10.0/24
+  openchurch-api:
+    name: openchurch-api
+    ipam:
+      config:
+        - subnet: 172.20.20.0/24
+  openchurch-db:
+    name: openchurch-db
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.20.30.0/24
+
+volumes:
+  openchurch-db-data:
+    name: openchurch-db-data
