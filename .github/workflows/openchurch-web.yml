@@ -1,0 +1,84 @@
+name: OpenChurch Web
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/openchurch-web.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'web/**'
+      - '.github/workflows/openchurch-web.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/sansomang/openchurch-web
+
+jobs:
+  verify:
+    name: Build and verify web container
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - &build
+        name: Build web image
+        run: |
+          docker build --pull \
+            --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "${IMAGE}:sha-${GITHUB_SHA}" web
+      - &smoke
+        name: Verify home and administrator SPA routes
+        shell: bash
+        run: |
+          container=$(docker run --detach --publish 127.0.0.1::8080 "${IMAGE}:sha-${GITHUB_SHA}")
+          cleanup() {
+            if [[ $1 != 0 ]]; then docker logs "$container" || true; fi
+            docker rm --force "$container" >/dev/null || true
+          }
+          trap 'cleanup "$?"' EXIT
+          endpoint=$(docker port "$container" 8080/tcp)
+          curl --fail --silent --show-error --retry 8 --retry-all-errors \
+            --retry-delay 1 --max-time 5 "http://$endpoint/" --output home.html
+          curl --fail --silent --show-error --max-time 5 "http://$endpoint/admin" --output admin.html
+          grep -Fq 'id="root"' home.html
+          cmp home.html admin.html
+
+  publish:
+    name: Publish verified web image to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - *checkout
+      - *build
+      - *smoke
+      - name: Publish commit tag and report digest
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tagged="${IMAGE}:sha-${GITHUB_SHA}"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null || true' EXIT
+          docker push "$tagged"
+          image_ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$tagged")
+          [[ "$image_ref" == "${IMAGE}@sha256:"* ]]
+          {
+            printf '### OpenChurch web image\n\n'
+            printf -- '- Commit tag: %s\n' "$tagged"
+            printf -- '- Deployment reference: %s\n' "$image_ref"
+          } >> "$GITHUB_STEP_SUMMARY"
