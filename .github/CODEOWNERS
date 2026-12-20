@@ -1,13 +1,14 @@
-# Repository team and shared administrators review changes.
-* @sansomang/openchurch-maintainers @sansomang/admin
-/web/ @sansomang/openchurch-maintainers @sansomang/admin
-/api/ @sansomang/openchurch-maintainers @sansomang/admin
-/db/ @sansomang/openchurch-maintainers @sansomang/admin
-/portal/ @sansomang/openchurch-maintainers @sansomang/admin
-/ai/ @sansomang/openchurch-maintainers @sansomang/admin
-/broadcast/ @sansomang/openchurch-maintainers @sansomang/admin
-/infra/ @sansomang/openchurch-maintainers @sansomang/admin
-/deploy/ @sansomang/openchurch-maintainers @sansomang/admin
-/examples/ @sansomang/openchurch-maintainers @sansomang/admin
-/docs/ @sansomang/openchurch-maintainers @sansomang/admin
-/.github/ @sansomang/openchurch-maintainers @sansomang/admin
+# v1.30 role teams. CODEOWNERS requires repository Write access.
+# One independent reviewer and CI remain required; deployment approval is separate.
+* @sansomang/aa @sansomang/dev @sansomang/admin
+/web/ @sansomang/ui-ux @sansomang/dev @sansomang/admin
+/api/ @sansomang/aa @sansomang/dev @sansomang/admin
+/db/ @sansomang/da-dba @sansomang/admin
+/portal/ @sansomang/ui-ux @sansomang/aa @sansomang/admin
+/ai/ @sansomang/aa @sansomang/dev @sansomang/admin
+/broadcast/ @sansomang/avsys @sansomang/dev @sansomang/admin
+/infra/ @sansomang/ta @sansomang/admin
+/deploy/ @sansomang/ta @sansomang/admin
+/examples/ @sansomang/dev @sansomang/aa @sansomang/admin
+/docs/ @sansomang/aa @sansomang/dev @sansomang/admin
+/.github/ @sansomang/admin
