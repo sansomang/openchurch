@@ -1,0 +1,118 @@
+name: OpenChurch API
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - 'api/**'
+      - 'db/init/**'
+      - '.github/workflows/openchurch-api.yml'
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: ghcr.io/sansomang/openchurch-api
+
+jobs:
+  verify:
+    name: Build and verify API container
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - &build
+        name: Build API image
+        run: |
+          docker build --pull \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --tag "$IMAGE:sha-$GITHUB_SHA" api
+      - &smoke
+        name: Verify PostgreSQL readiness, login and administrator permissions
+        shell: bash
+        run: |
+          temp_dir=$(mktemp -d)
+          trap 'docker rm -fv openchurch-ci-api openchurch-ci-db >/dev/null 2>&1 || true; docker network rm openchurch-ci >/dev/null 2>&1 || true; rm -rf "$temp_dir"' EXIT
+          POSTGRES_PASSWORD=$(openssl rand -hex 24)
+          OPENCHURCH_DB_APP_PASSWORD=$(openssl rand -hex 24)
+          OPENCHURCH_DB_MIGRATE_PASSWORD=$(openssl rand -hex 24)
+          OPENCHURCH_ADMIN_PASSWORD=$(openssl rand -hex 24)
+          export POSTGRES_PASSWORD OPENCHURCH_DB_APP_PASSWORD OPENCHURCH_DB_MIGRATE_PASSWORD OPENCHURCH_ADMIN_PASSWORD
+          docker network create openchurch-ci
+          docker run -d --name openchurch-ci-db --network openchurch-ci \
+            -e POSTGRES_DB=openchurch_db -e POSTGRES_PASSWORD \
+            -e OPENCHURCH_DB_APP_PASSWORD -e OPENCHURCH_DB_MIGRATE_PASSWORD \
+            --mount "type=bind,source=$PWD/db/init/001-bootstrap-roles.sh,target=/docker-entrypoint-initdb.d/001-bootstrap-roles.sh,readonly" \
+            postgres:18-alpine
+          for _ in {1..40}; do
+            if docker exec openchurch-ci-db pg_isready -h 127.0.0.1 -U postgres -d openchurch_db >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec openchurch-ci-db pg_isready -h 127.0.0.1 -U postgres -d openchurch_db
+          export SPRING_DATASOURCE_PASSWORD="$OPENCHURCH_DB_APP_PASSWORD"
+          docker run -d --name openchurch-ci-api --network openchurch-ci --publish 127.0.0.1::8080 \
+            -e SPRING_DATASOURCE_URL=jdbc:postgresql://openchurch-ci-db:5432/openchurch_db \
+            -e SPRING_DATASOURCE_USERNAME=openchurch_app -e SPRING_DATASOURCE_PASSWORD \
+            -e OPENCHURCH_DB_MIGRATE_USER=openchurch_migrate -e OPENCHURCH_DB_MIGRATE_PASSWORD \
+            -e OPENCHURCH_ADMIN_USERNAME=ci-admin -e OPENCHURCH_ADMIN_PASSWORD \
+            -e OPENCHURCH_COOKIE_SECURE=true "$IMAGE:sha-$GITHUB_SHA"
+          port=$(docker port openchurch-ci-api 8080/tcp | cut -d: -f2)
+          base="http://localhost:$port"
+          curl --fail --silent --show-error --retry 25 --retry-all-errors --retry-delay 2 \
+            --max-time 5 "$base/actuator/health/readiness" --output /dev/null
+          assert_status() {
+            local expected=$1 actual
+            shift
+            actual=$(curl --silent --show-error --max-time 10 --output /dev/null --write-out '%{http_code}' "$@")
+            if [[ "$actual" != "$expected" ]]; then
+              printf 'Expected HTTP %s, got %s\n' "$expected" "$actual" >&2
+              return 1
+            fi
+          }
+          printf '{"username":"ci-admin","password":"%s"}' "$OPENCHURCH_ADMIN_PASSWORD" > "$temp_dir/login.json"
+          assert_status 200 "$base/api/health"
+          assert_status 401 "$base/api/admin/board/posts"
+          assert_status 200 --cookie-jar "$temp_dir/session" --dump-header "$temp_dir/headers" \
+            --header 'Content-Type: application/json' --data-binary "@$temp_dir/login.json" "$base/api/admin/auth/login"
+          grep -qi '^Set-Cookie:.*; Secure' "$temp_dir/headers"
+          grep -qi '^Set-Cookie:.*; HttpOnly' "$temp_dir/headers"
+          assert_status 200 --cookie "$temp_dir/session" "$base/api/admin/auth/me"
+          assert_status 200 --cookie "$temp_dir/session" "$base/api/admin/board/posts"
+          assert_status 200 --cookie "$temp_dir/session" "$base/api/admin/ai-applications"
+          docker exec openchurch-ci-db psql -v ON_ERROR_STOP=1 -U postgres -d openchurch_db \
+            -c "UPDATE admin_user SET role_code = 'VIEWER' WHERE username = 'ci-admin';"
+          assert_status 401 --cookie "$temp_dir/session" "$base/api/admin/board/posts"
+          assert_status 401 --header 'Content-Type: application/json' \
+            --data-binary "@$temp_dir/login.json" "$base/api/admin/auth/login"
+
+  publish:
+    name: Publish verified API image to GHCR
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - *checkout
+      - *build
+      - *smoke
+      - name: Publish commit tag and report digest
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          tagged="$IMAGE:sha-$GITHUB_SHA"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io >/dev/null || true' EXIT
+          docker push "$tagged"
+          image_ref=$(docker image inspect --format '{{index .RepoDigests 0}}' "$tagged")
+          [[ "$image_ref" == "$IMAGE@sha256:"* ]]
+          printf '### OpenChurch API image\n\n- Deployment reference: %s\n' "$image_ref" >> "$GITHUB_STEP_SUMMARY"
