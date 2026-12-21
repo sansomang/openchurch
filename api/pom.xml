@@ -11,7 +11,7 @@
 
   <groupId>com.sansomang</groupId>
   <artifactId>openchurch-api</artifactId>
-  <version>0.1.0</version>
+  <version>0.02</version>
 
   <properties>
     <java.version>25</java.version>

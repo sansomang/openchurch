@@ -3,6 +3,7 @@ package com.sansomang.openchurch.web;
 import com.sansomang.openchurch.service.AdminAuthService;
 import com.sansomang.openchurch.service.AdminBoardService;
 import com.sansomang.openchurch.service.AiApplicationService;
+import com.sansomang.openchurch.service.VolunteerApplicationService;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpHeaders;
@@ -19,14 +20,17 @@ public class AdminApiController {
     private final AdminAuthService authService;
     private final AiApplicationService aiApplicationService;
     private final AdminBoardService adminBoardService;
+    private final VolunteerApplicationService volunteerApplicationService;
 
     public AdminApiController(
             AdminAuthService authService,
             AiApplicationService aiApplicationService,
-            AdminBoardService adminBoardService) {
+            AdminBoardService adminBoardService,
+            VolunteerApplicationService volunteerApplicationService) {
         this.authService = authService;
         this.aiApplicationService = aiApplicationService;
         this.adminBoardService = adminBoardService;
+        this.volunteerApplicationService = volunteerApplicationService;
     }
 
     @PostMapping("/auth/login")
@@ -99,6 +103,37 @@ public class AdminApiController {
             return ResponseEntity.badRequest().body(Map.of("message", "변경할 정보를 입력해 주세요."));
         }
         return ResponseEntity.ok(aiApplicationService.updateForAdmin(id, body.status(), body.adminMemo()));
+    }
+
+    @GetMapping("/volunteer-applications")
+    public ResponseEntity<?> listVolunteerApplications(
+            HttpServletRequest request,
+            @RequestParam(name = "status", required = false, defaultValue = "ALL") String status,
+            @RequestParam(name = "role", required = false, defaultValue = "ALL") String role,
+            @RequestParam(name = "q", required = false, defaultValue = "") String query) {
+        if (authService.authenticate(extractSessionCookie(request)).isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "관리자 로그인이 필요합니다."));
+        }
+        return ResponseEntity.ok(volunteerApplicationService.listForAdmin(status, role, query));
+    }
+
+    @PatchMapping("/volunteer-applications/{id}")
+    public ResponseEntity<?> updateVolunteerApplication(
+            HttpServletRequest request,
+            @PathVariable("id") long id,
+            @RequestBody UpdateApplicationRequest body) {
+        var principalOpt = authService.authenticate(extractSessionCookie(request));
+        if (principalOpt.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("message", "관리자 로그인이 필요합니다."));
+        }
+        if (body == null) {
+            return ResponseEntity.badRequest().body(Map.of("message", "변경할 정보를 입력해 주세요."));
+        }
+        return ResponseEntity.ok(
+                volunteerApplicationService.updateForAdmin(id, principalOpt.get(), body.status(), body.adminMemo())
+        );
     }
 
     @GetMapping("/board/posts")
