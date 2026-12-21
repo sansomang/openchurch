@@ -78,6 +78,23 @@ jobs:
           }
           printf '{"username":"ci-admin","password":"%s"}' "$OPENCHURCH_ADMIN_PASSWORD" > "$temp_dir/login.json"
           assert_status 200 "$base/api/health"
+          ai_write_state() {
+            docker exec openchurch-ci-db psql -v ON_ERROR_STOP=1 -At -U postgres -d openchurch_db \
+              -c "SELECT (SELECT count(*) FROM ai_account_application), (SELECT count(*) FROM ai_account_application_item), (SELECT count(*) FROM application_code_sequence WHERE code_prefix = 'AI');"
+          }
+          ai_before=$(ai_write_state)
+          [[ "$ai_before" == '0|0|0' ]]
+          start_month=$(date -u -d "$(date -u +%Y-%m-01) +1 month" +%Y-%m)
+          printf '{"applicantName":"CI synthetic","applicantPhone":"000-0000-0000","aiAccountEmail":"ci@example.invalid","startMonth":"%s","items":[{"vendorCode":"OPENAI","billingCycle":"MONTHLY"}]}' \
+            "$start_month" > "$temp_dir/closed-ai.json"
+          assert_status 403 --header 'Content-Type: application/json' \
+            --data-binary "@$temp_dir/closed-ai.json" "$base/api/ai-applications"
+          [[ "$(ai_write_state)" == "$ai_before" ]]
+          printf '%s' '{"applicantName":"CI synthetic","applicantContact":"volunteer@example.invalid","roleCodes":["DEV"]}' > "$temp_dir/volunteer.json"
+          assert_status 201 --header 'Content-Type: application/json' \
+            --data-binary "@$temp_dir/volunteer.json" "$base/api/volunteer-applications"
+          [[ "$(docker exec openchurch-ci-db psql -v ON_ERROR_STOP=1 -At -U postgres -d openchurch_db \
+            -c "SELECT count(*) FROM volunteer_application WHERE applicant_contact = 'volunteer@example.invalid'")" == 1 ]]
           assert_status 401 "$base/api/admin/board/posts"
           assert_status 200 --cookie-jar "$temp_dir/session" --dump-header "$temp_dir/headers" \
             --header 'Content-Type: application/json' --data-binary "@$temp_dir/login.json" "$base/api/admin/auth/login"
