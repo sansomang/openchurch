@@ -38,6 +38,7 @@ public class AiApplicationService {
         String name = trimToEmpty(cmd.applicantName());
         String phone = trimToEmpty(cmd.applicantPhone());
         String aiAccountEmail = trimToEmpty(cmd.aiAccountEmail()).toLowerCase(Locale.ROOT);
+        String applicantNote = trimToNull(cmd.applicantNote(), 1000);
         String startMonthRaw = trimToEmpty(cmd.startMonth());
 
         if (name.isEmpty() || name.length() > 80) {
@@ -130,11 +131,11 @@ public class AiApplicationService {
 
         Long appId = jdbc.sql("""
                 INSERT INTO ai_account_application (
-                    application_code, applicant_name, applicant_phone, ai_account_email, start_month,
+                    application_code, applicant_name, applicant_phone, ai_account_email, applicant_note, start_month,
                     fx_rate_krw, fx_source, fx_is_live, fx_fetched_at,
                     total_usd, total_krw, application_status, created_at, updated_at
                 ) VALUES (
-                    :code, :name, :phone, :aiAccountEmail, :startMonth,
+                    :code, :name, :phone, :aiAccountEmail, :applicantNote, :startMonth,
                     :fxRate, :fxSource, :fxLive, :fxFetchedAt,
                     :totalUsd, :totalKrw, 'PENDING', :now, :now
                 )
@@ -144,6 +145,7 @@ public class AiApplicationService {
                 .param("name", name)
                 .param("phone", phone)
                 .param("aiAccountEmail", aiAccountEmail)
+                .param("applicantNote", applicantNote)
                 .param("startMonth", requestedMonth.toString())
                 .param("fxRate", fx.usdToKrw())
                 .param("fxSource", fx.source())
@@ -191,7 +193,7 @@ public class AiApplicationService {
         }
 
         return new ApplicationDetail(
-                appId, appCode, name, phone, aiAccountEmail, requestedMonth.toString(),
+                appId, appCode, name, phone, aiAccountEmail, applicantNote, requestedMonth.toString(),
                 fx.usdToKrw(), fx.source(), fx.live(), fx.fetchedAt(),
                 totalUsd, totalKrw, "PENDING", null, now, now, savedItems
         );
@@ -206,7 +208,7 @@ public class AiApplicationService {
 
         List<ApplicationHeaderRow> headers = jdbc.sql("""
                 SELECT ai_account_application_id, application_code, applicant_name, applicant_phone,
-                       ai_account_email, start_month, fx_rate_krw, fx_source, fx_is_live, fx_fetched_at,
+                       ai_account_email, applicant_note, start_month, fx_rate_krw, fx_source, fx_is_live, fx_fetched_at,
                        total_usd, total_krw, application_status, admin_memo, created_at, updated_at
                 FROM ai_account_application
                 ORDER BY created_at DESC, ai_account_application_id DESC
@@ -217,6 +219,7 @@ public class AiApplicationService {
                         rs.getString("applicant_name"),
                         rs.getString("applicant_phone"),
                         rs.getString("ai_account_email"),
+                        rs.getString("applicant_note"),
                         rs.getString("start_month"),
                         rs.getBigDecimal("fx_rate_krw"),
                         rs.getString("fx_source"),
@@ -278,6 +281,7 @@ public class AiApplicationService {
                         .append(h.applicantName()).append(' ')
                         .append(h.applicantPhone()).append(' ')
                         .append(h.aiAccountEmail()).append(' ')
+                        .append(h.applicantNote() == null ? "" : h.applicantNote()).append(' ')
                         .append(h.startMonth()).append(' ');
                 for (ApplicationItemDto it : items) {
                     hay.append(it.vendorName()).append(' ').append(it.planName()).append(' ');
@@ -287,7 +291,7 @@ public class AiApplicationService {
                 }
             }
             filtered.add(new ApplicationDetail(
-                    h.id(), h.applicationCode(), h.applicantName(), h.applicantPhone(), h.aiAccountEmail(), h.startMonth(),
+                    h.id(), h.applicationCode(), h.applicantName(), h.applicantPhone(), h.aiAccountEmail(), h.applicantNote(), h.startMonth(),
                     h.fxRateKrw(), h.fxSource(), h.fxIsLive(), h.fxFetchedAt(),
                     h.totalUsd(), h.totalKrw(), h.applicationStatus(), h.adminMemo(),
                     h.createdAt(), h.updatedAt(), items
@@ -345,17 +349,19 @@ public class AiApplicationService {
 
     private String generateApplicationCode(YearMonth month) {
         String ym = String.format("%04d%02d", month.getYear(), month.getMonthValue());
-        String suffix = String.format("%04d", new Random().nextInt(10000));
-        Long seq = jdbc.sql("SELECT COUNT(*) + 1 FROM ai_account_application WHERE start_month = :m")
-                .param("m", month.toString())
+        Long seq = jdbc.sql("""
+                INSERT INTO application_code_sequence (code_prefix, year_month, last_seq, updated_at)
+                VALUES ('AI', :ym, 1, NOW())
+                ON CONFLICT (code_prefix, year_month)
+                DO UPDATE SET
+                    last_seq = application_code_sequence.last_seq + 1,
+                    updated_at = NOW()
+                RETURNING last_seq
+                """)
+                .param("ym", ym)
                 .query(Long.class)
                 .single();
-        String candidate = String.format("AI-%s-%04d", ym, seq);
-        Integer exists = jdbc.sql("SELECT COUNT(*) FROM ai_account_application WHERE application_code = :c")
-                .param("c", candidate)
-                .query(Integer.class)
-                .single();
-        return (exists != null && exists > 0) ? ("AI-" + ym + "-" + suffix) : candidate;
+        return String.format("AI-%s-%04d", ym, seq);
     }
 
     private static int ceilTo100Krw(BigDecimal rawKrw) {
@@ -371,6 +377,13 @@ public class AiApplicationService {
         return s == null ? "" : s.trim();
     }
 
+    private static String trimToNull(String s, int maxLen) {
+        if (s == null) return null;
+        String t = s.trim();
+        if (t.isEmpty()) return null;
+        return t.length() > maxLen ? t.substring(0, maxLen) : t;
+    }
+
     private record VendorPlan(String vendorName, String productName, String planName, BigDecimal unitUsd) {}
 
     private record ComputedItem(
@@ -381,7 +394,7 @@ public class AiApplicationService {
 
     private record ApplicationHeaderRow(
             long id, String applicationCode, String applicantName, String applicantPhone,
-            String aiAccountEmail, String startMonth, BigDecimal fxRateKrw, String fxSource, boolean fxIsLive,
+            String aiAccountEmail, String applicantNote, String startMonth, BigDecimal fxRateKrw, String fxSource, boolean fxIsLive,
             Instant fxFetchedAt, BigDecimal totalUsd, int totalKrw, String applicationStatus,
             String adminMemo, Instant createdAt, Instant updatedAt
     ) {}
@@ -390,6 +403,7 @@ public class AiApplicationService {
             String applicantName,
             String applicantPhone,
             String aiAccountEmail,
+            String applicantNote,
             String startMonth,
             List<ItemCommand> items
     ) {}
@@ -404,7 +418,7 @@ public class AiApplicationService {
 
     public record ApplicationDetail(
             long id, String applicationCode, String applicantName, String applicantPhone,
-            String aiAccountEmail, String startMonth, BigDecimal fxRateKrw, String fxSource, boolean fxIsLive,
+            String aiAccountEmail, String applicantNote, String startMonth, BigDecimal fxRateKrw, String fxSource, boolean fxIsLive,
             Instant fxFetchedAt, BigDecimal totalUsd, int totalKrw, String applicationStatus,
             String adminMemo, Instant createdAt, Instant updatedAt,
             List<ApplicationItemDto> items

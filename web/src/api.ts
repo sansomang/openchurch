@@ -31,6 +31,7 @@ export interface AiApplicationDetail {
   applicantName: string;
   applicantPhone: string;
   aiAccountEmail: string;
+  applicantNote: string | null;
   startMonth: string;
   fxRateKrw: number;
   fxSource: string;
@@ -81,6 +82,7 @@ export async function submitAiApplication(payload: {
   applicantName: string;
   applicantPhone: string;
   aiAccountEmail: string;
+  applicantNote?: string;
   startMonth: string;
   items: Array<{ vendorCode: VendorCode; billingCycle: BillingCycle }>;
 }): Promise<AiApplicationDetail> {
@@ -216,4 +218,104 @@ export async function deleteAdminBoardPost(id: number): Promise<void> {
     credentials: "same-origin",
   });
   await parseJsonOrThrow<{ ok: boolean }>(res);
+}
+
+export type VolunteerApplicationStatus =
+  | "PENDING"
+  | "REVIEWING"
+  | "APPROVED"
+  | "REJECTED"
+  | "CANCELLED";
+
+export interface VolunteerApplicationDetail {
+  id: number;
+  applicationCode: string;
+  applicantName: string;
+  applicantContact: string;
+  affiliation: string | null;
+  availability: string | null;
+  experienceMemo: string | null;
+  portfolioUrl: string | null;
+  roleCodes: string[];
+  applicationStatus: VolunteerApplicationStatus;
+  adminMemo: string | null;
+  approvedAt: string | null;
+  approvedByName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VolunteerRoleCountsResponse {
+  roleCounts: Record<string, number>;
+  totalApplications: number;
+}
+
+export interface CreateVolunteerResponse {
+  application: VolunteerApplicationDetail;
+  roleCounts: VolunteerRoleCountsResponse;
+}
+
+export interface AdminVolunteerListResponse {
+  summary: {
+    totalCount: number;
+    pendingCount: number;
+    reviewingCount: number;
+    approvedCount: number;
+  };
+  applications: VolunteerApplicationDetail[];
+}
+
+export async function fetchVolunteerRoleCounts(): Promise<VolunteerRoleCountsResponse> {
+  const res = await fetch("/api/volunteer-applications/role-counts", {
+    credentials: "same-origin",
+  });
+  return parseJsonOrThrow<VolunteerRoleCountsResponse>(res);
+}
+
+export async function submitVolunteerApplication(payload: {
+  applicantName: string;
+  applicantContact: string;
+  affiliation?: string;
+  availability?: string;
+  experienceMemo?: string;
+  portfolioUrl?: string;
+  roleCodes: string[];
+}): Promise<CreateVolunteerResponse> {
+  const res = await fetch("/api/volunteer-applications", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify(payload),
+  });
+  return parseJsonOrThrow<CreateVolunteerResponse>(res);
+}
+
+export async function fetchAdminVolunteerApplications(
+  status: string,
+  role: string,
+  q: string
+): Promise<AdminVolunteerListResponse> {
+  const params = new URLSearchParams();
+  if (status && status !== "ALL") params.set("status", status);
+  if (role && role !== "ALL") params.set("role", role);
+  if (q.trim()) params.set("q", q.trim());
+  const qs = params.toString();
+  const res = await fetch(`/api/admin/volunteer-applications${qs ? `?${qs}` : ""}`, {
+    credentials: "same-origin",
+  });
+  return parseJsonOrThrow<AdminVolunteerListResponse>(res);
+}
+
+export async function updateAdminVolunteerApplication(
+  id: number,
+  status: VolunteerApplicationStatus,
+  adminMemo: string
+): Promise<VolunteerApplicationDetail> {
+  const res = await fetch(`/api/admin/volunteer-applications/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    body: JSON.stringify({ status, adminMemo }),
+  });
+  return parseJsonOrThrow<VolunteerApplicationDetail>(res);
 }

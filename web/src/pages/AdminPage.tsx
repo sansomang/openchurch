@@ -10,6 +10,7 @@ import {
   type AiApplicationDetail,
 } from "../api";
 import { AdminBoardPanel } from "../components/AdminBoardPanel";
+import { AdminVolunteerPanel } from "../components/AdminVolunteerPanel";
 
 interface AdminPageProps {
   onNavigate: (path: string) => void;
@@ -45,7 +46,7 @@ function formatDateTimeKst(iso: string): string {
 export function AdminPage({ onNavigate }: AdminPageProps) {
   const [authChecked, setAuthChecked] = useState(false);
   const [admin, setAdmin] = useState<AdminPrincipal | null>(null);
-  const [activeTab, setActiveTab] = useState<"ai" | "board">("ai");
+  const [activeTab, setActiveTab] = useState<"ai" | "volunteer" | "board">("ai");
 
   // Login form
   const [username, setUsername] = useState("admin");
@@ -156,6 +157,7 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
       "신청자",
       "연락처",
       "AI사용계정",
+      "남기는말",
       "시작월",
       "벤더사",
       "요금제",
@@ -175,6 +177,7 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
           app.applicantName,
           app.applicantPhone,
           app.aiAccountEmail,
+          app.applicantNote ?? "",
           app.startMonth,
           it.vendorName,
           it.planName,
@@ -304,6 +307,15 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
               <button
                 type="button"
                 role="tab"
+                aria-selected={activeTab === "volunteer"}
+                className={`admin-tab-btn ${activeTab === "volunteer" ? "active" : ""}`}
+                onClick={() => setActiveTab("volunteer")}
+              >
+                동역자 지원 · 승인 관리
+              </button>
+              <button
+                type="button"
+                role="tab"
                 aria-selected={activeTab === "board"}
                 className={`admin-tab-btn ${activeTab === "board" ? "active" : ""}`}
                 onClick={() => setActiveTab("board")}
@@ -314,6 +326,14 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
 
             {activeTab === "board" ? (
               <AdminBoardPanel
+                onUnauthorized={() => setAdmin(null)}
+                onNotify={(msg) => {
+                  setToast(msg);
+                  window.setTimeout(() => setToast(""), 2800);
+                }}
+              />
+            ) : activeTab === "volunteer" ? (
+              <AdminVolunteerPanel
                 onUnauthorized={() => setAdmin(null)}
                 onNotify={(msg) => {
                   setToast(msg);
@@ -486,6 +506,23 @@ export function AdminPage({ onNavigate }: AdminPageProps) {
                                 }}
                               >
                                 {app.aiAccountEmail}
+                              </div>
+                            )}
+                            {app.applicantNote && (
+                              <div
+                                style={{
+                                  fontSize: "11.8px",
+                                  color: "var(--ink-body)",
+                                  background: "var(--bg)",
+                                  border: "1px solid var(--border)",
+                                  borderRadius: "6px",
+                                  padding: "4px 7px",
+                                  marginTop: "5px",
+                                  whiteSpace: "pre-wrap",
+                                  maxWidth: "240px",
+                                }}
+                              >
+                                💬 {app.applicantNote}
                               </div>
                             )}
                             <div style={{ fontSize: "11.5px", color: "var(--ink-muted)", marginTop: "3px" }}>

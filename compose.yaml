@@ -25,7 +25,7 @@ services:
   openchurch-web:
     build:
       context: ./web
-    image: openchurch-web:0.1.0
+    image: openchurch-web:0.02
     container_name: openchurch-web
     restart: unless-stopped
     networks:
@@ -34,7 +34,7 @@ services:
   openchurch-api:
     build:
       context: ./api
-    image: openchurch-api:0.1.0
+    image: openchurch-api:0.02
     container_name: openchurch-api
     restart: unless-stopped
     environment:

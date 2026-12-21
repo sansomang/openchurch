@@ -8,14 +8,20 @@ import {
 } from "../data/roles";
 import {
   fetchExchangeRate,
+  fetchVolunteerRoleCounts,
   submitAiApplication,
+  submitVolunteerApplication,
   type AiApplicationDetail,
   type ExchangeRateSnapshot,
+  type VolunteerApplicationDetail,
 } from "../api";
 
 interface PortalPageProps {
   onNavigate: (path: string) => void;
 }
+
+// 비영리단체 인증 완료 전까지 정식 접수 대신 안내 + 신청 결과 예시를 표시합니다.
+const AI_NONPROFIT_PENDING = true;
 
 function pad2(n: number): string {
   return String(n).padStart(2, "0");
@@ -136,14 +142,11 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
   const [activeCat, setActiveCat] = useState<string>("all");
   const [roleQuery, setRoleQuery] = useState("");
 
-  // Toast notification for coming-soon volunteer actions
+  // Toast notification
   const [toastMsg, setToastMsg] = useState<string>("");
   const toastTimer = useRef<number | null>(null);
 
-  const showComingSoon = (label?: string) => {
-    const text = label
-      ? `${label} — 동역자 참여 지원 기능은 현재 준비 중입니다. 오픈 일정이 확정되면 안내해 드리겠습니다.`
-      : "동역자 참여 지원 기능은 현재 준비 중입니다. 오픈 일정이 확정되면 안내해 드리겠습니다.";
+  const showToast = (text: string) => {
     setToastMsg(text);
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToastMsg(""), 3600);
@@ -154,6 +157,109 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
       if (toastTimer.current) window.clearTimeout(toastTimer.current);
     };
   }, []);
+
+  // Volunteer role applicant counts & application modal state
+  const [roleCounts, setRoleCounts] = useState<Record<string, number>>({});
+  const [totalVolunteerApps, setTotalVolunteerApps] = useState(0);
+  const [volModalOpen, setVolModalOpen] = useState(false);
+  const [volRoles, setVolRoles] = useState<string[]>([]);
+  const [volName, setVolName] = useState("");
+  const [volContact, setVolContact] = useState("");
+  const [volAffiliation, setVolAffiliation] = useState("");
+  const [volAvailability, setVolAvailability] = useState("");
+  const [volExperience, setVolExperience] = useState("");
+  const [volPortfolio, setVolPortfolio] = useState("");
+  const [volSubmitting, setVolSubmitting] = useState(false);
+  const [volError, setVolError] = useState<string | null>(null);
+  const [volResult, setVolResult] = useState<VolunteerApplicationDetail | null>(null);
+
+  const loadRoleCounts = async () => {
+    try {
+      const res = await fetchVolunteerRoleCounts();
+      setRoleCounts(res.roleCounts || {});
+      setTotalVolunteerApps(res.totalApplications || 0);
+    } catch {
+      // Keep default zeros if initial load fails
+    }
+  };
+
+  useEffect(() => {
+    void loadRoleCounts();
+  }, []);
+
+  useEffect(() => {
+    if (!volModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setVolModalOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [volModalOpen]);
+
+  const openVolunteerModal = (preselectRole?: string) => {
+    setVolError(null);
+    setVolResult(null);
+    if (preselectRole) {
+      setVolRoles([preselectRole]);
+    } else if (volRoles.length === 0) {
+      setVolRoles([]);
+    }
+    setVolModalOpen(true);
+  };
+
+  const toggleVolRole = (code: string) => {
+    setVolRoles((prev) =>
+      prev.includes(code) ? prev.filter((c) => c !== code) : [...prev, code]
+    );
+    setVolError(null);
+  };
+
+  const handleVolunteerSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVolError(null);
+    setVolResult(null);
+
+    if (volRoles.length === 0) {
+      setVolError("희망 역할을 1개 이상 선택해 주세요.");
+      return;
+    }
+    if (!volName.trim()) {
+      setVolError("이름 또는 닉네임을 입력해 주세요.");
+      return;
+    }
+    if (!volContact.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(volContact.trim())) {
+      setVolError("이메일 주소를 올바르게 입력해 주세요.");
+      return;
+    }
+
+    setVolSubmitting(true);
+    try {
+      const saved = await submitVolunteerApplication({
+        applicantName: volName.trim(),
+        applicantContact: volContact.trim(),
+        affiliation: volAffiliation.trim() || undefined,
+        availability: volAvailability.trim() || undefined,
+        experienceMemo: volExperience.trim() || undefined,
+        portfolioUrl: volPortfolio.trim() || undefined,
+        roleCodes: volRoles,
+      });
+      setVolResult(saved.application);
+      setRoleCounts(saved.roleCounts.roleCounts || {});
+      setTotalVolunteerApps(saved.roleCounts.totalApplications || 0);
+      setVolName("");
+      setVolContact("");
+      setVolAffiliation("");
+      setVolAvailability("");
+      setVolExperience("");
+      setVolPortfolio("");
+      setVolRoles([]);
+      showToast(`동역자 지원서(${saved.application.applicationCode})가 정상 접수되었습니다.`);
+    } catch (err) {
+      setVolError(err instanceof Error ? err.message : "지원서 등록 중 오류가 발생했습니다.");
+    } finally {
+      setVolSubmitting(false);
+    }
+  };
 
   // Live exchange rate & AI account application state
   const browserToday = useMemo(() => getBrowserTodayIso(), []);
@@ -171,6 +277,7 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
   const [applicantName, setApplicantName] = useState("");
   const [applicantPhone, setApplicantPhone] = useState("");
   const [aiAccountEmail, setAiAccountEmail] = useState("");
+  const [applicantNote, setApplicantNote] = useState("");
   const [aiSubmitting, setAiSubmitting] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
   const [aiResult, setAiResult] = useState<AiApplicationDetail | null>(null);
@@ -289,12 +396,57 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
       return;
     }
 
+    if (AI_NONPROFIT_PENDING) {
+      const ymCode = (startMonth || nextMonth).replace("-", "");
+      const nowIso = new Date().toISOString();
+      const previewItems = selectedVendorEntries.map((entry, idx) => {
+        const [sPart, ePart] = entry.period.split("~").map((p) => p.trim().replace(/\./g, "-"));
+        return {
+          id: idx + 1,
+          vendorCode: entry.vendor.code,
+          vendorName: entry.vendor.vendor,
+          productName: entry.vendor.product,
+          planName: entry.calc.isProrated
+            ? `${entry.plan.label} · 일할 ${entry.calc.billableDays}/${entry.calc.totalDays}일`
+            : entry.plan.label,
+          billingCycle: entry.cycle,
+          unitUsd: entry.plan.usd,
+          amountKrw: entry.krw,
+          usageStartDate: sPart || todayIso,
+          usageEndDate: ePart || todayIso,
+        };
+      });
+      setAiResult({
+        id: 0,
+        applicationCode: `AI-${ymCode}-0001 (예시)`,
+        applicantName: applicantName.trim() || "홍길동 (예시)",
+        applicantPhone: applicantPhone.trim() || "010-1234-5678",
+        aiAccountEmail: aiAccountEmail.trim() || "gildong@sansomang.com",
+        applicantNote: applicantNote.trim() || null,
+        startMonth: startMonth || nextMonth,
+        fxRateKrw: activeRate,
+        fxSource: fx?.source || "실시간 환율",
+        fxIsLive: fx?.live ?? true,
+        fxFetchedAt: fx?.fetchedAt || nowIso,
+        totalUsd: selectedVendorEntries.reduce((sum, item) => sum + item.plan.usd, 0),
+        totalKrw,
+        applicationStatus: "PENDING",
+        adminMemo: null,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+        items: previewItems,
+      });
+      showToast("현재 비영리단체 인증을 신청 중이며, 인증 완료 후 정식 이용이 가능합니다. 아래 신청 결과 예시를 확인해 주세요.");
+      return;
+    }
+
     setAiSubmitting(true);
     try {
       const saved = await submitAiApplication({
         applicantName: applicantName.trim(),
         applicantPhone: applicantPhone.trim(),
         aiAccountEmail: aiAccountEmail.trim(),
+        applicantNote: applicantNote.trim() || undefined,
         startMonth,
         items: selectedVendorEntries.map((entry) => ({
           vendorCode: entry.vendor.code,
@@ -305,6 +457,7 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
       setApplicantName("");
       setApplicantPhone("");
       setAiAccountEmail("");
+      setApplicantNote("");
     } catch (err) {
       setAiError(err instanceof Error ? err.message : "신청 저장 중 오류가 발생했습니다.");
     } finally {
@@ -344,7 +497,7 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
             <button
               type="button"
               className="btn btn-primary btn-sm"
-              onClick={() => showComingSoon("참여 지원하기")}
+              onClick={() => openVolunteerModal()}
             >
               참여 지원하기
             </button>
@@ -377,7 +530,7 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                 <button
                   type="button"
                   className="btn btn-warm btn-lg"
-                  onClick={() => showComingSoon("동역자 지원")}
+                  onClick={() => openVolunteerModal()}
                 >
                   지금 동역자로 지원하기 →
                 </button>
@@ -395,8 +548,8 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                   <span>교회가 함께 만들고 함께 나누는 제품</span>
                 </div>
                 <div className="stat-item">
-                  <strong>당번 제외</strong>
-                  <span>설계·튜닝·개발·검증 중심 참여</span>
+                  <strong>전문가 참여</strong>
+                  <span>운영·기술 자문 및 커뮤니티 활동 참여</span>
                 </div>
               </div>
             </div>
@@ -404,7 +557,7 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
             <aside className="flow-panel" aria-label="OpenChurch 동작 흐름">
               <div className="flow-panel-head">
                 <strong>OpenChurch 생태계 순환 구조</strong>
-                <span>v1.2 기준</span>
+                <span>v0.02</span>
               </div>
               <div className="flow-list">
                 <div className="flow-node">
@@ -468,12 +621,13 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                 <h3>1. 여러 교회가 함께 쓰는 오픈소스 홈페이지</h3>
                 <p>
                   공통 제품(<code>openchurch</code>)을 버전 단위로 배포하고, 각 교회는 독립된 DB와
-                  테마 설정으로 안전하게 도입합니다. 주일 동시접속 100명 안정 운영, 장애 시 5분 이내
-                  정적 예배 안내 및 리전 간 재해 복구(DR)까지 설계합니다.
+                  테마 설정으로 안전하게 도입합니다. 주일 <strong>최소 동시접속 100명</strong> 안정
+                  운영(자체 시스템의 서버 사양 증설 시 동접수 확대 가능), 장애 시 5분 이내 정적
+                  예배 안내 및 리전 간 재해 복구(DR)까지 설계합니다.
                 </p>
                 <div className="tag-row">
                   <span className="tag">MSA 독립 서비스</span>
-                  <span className="tag">동접 100명 검증</span>
+                  <span className="tag">최소 동접 100명</span>
                   <span className="tag">정적 예배 안내 5분</span>
                 </div>
               </article>
@@ -685,8 +839,11 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                 <span>한 분이 여러 역할로 함께하시거나, 한 역할에 여러 분이 팀으로 참여하실 수 있습니다.</span>
               </div>
               <div className="reassure-card">
-                <strong>정기 방송실 당번은 모집 대상 제외</strong>
-                <span>전문 엔지니어는 주일 당번이 아니라 장비 설계·튜닝·통합 제어 개발과 리허설 검증을 맡습니다.</span>
+                <strong>전문가 기술지원</strong>
+                <span>
+                  음향·영상·카메라·조명·방송 시스템 통합 전문 엔지니어는 통합 제어 프로그램 개발 시
+                  기술 자문 역할을 담당합니다.
+                </span>
               </div>
               <div className="reassure-card">
                 <strong>체계적인 합류와 인계 절차</strong>
@@ -694,18 +851,21 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
               </div>
             </div>
 
-            {/* 14-Role Current Participants Roster (2 items per row) */}
-            <div className="roster-panel" aria-label="역할별 현재 참여자 현황">
+            {/* 14-Role Current Operators & Applicants Roster (2 items per row) */}
+            <div className="roster-panel" aria-label="역할별 현재 운영자 및 지원자 현황">
               <div className="roster-head">
-                <h3>역할별 현재 참여자 현황</h3>
+                <h3>역할별 현재 운영자 현황</h3>
                 <div className="roster-summary">
                   <span className="roster-pill neutral">
-                    현재 참여 {rosterStats.uniqueCount}명 (복수 역할)
+                    현재 운영자 {rosterStats.uniqueCount}명 (복수 역할)
                   </span>
                   <span className="roster-pill">
-                    참여 중 {rosterStats.coveredCount} / {ROLES.length} 분야
+                    운영 중 {rosterStats.coveredCount} / {ROLES.length} 분야
                   </span>
                   <span className="roster-pill warm">우선 모집 {rosterStats.openCount}개 분야</span>
+                  <span className="roster-pill" style={{ background: "#e2efff", color: "#194d8c" }}>
+                    지원자 {totalVolunteerApps}명
+                  </span>
                 </div>
               </div>
 
@@ -713,29 +873,32 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                 <div className="roster-col-labels">
                   <span>코드</span>
                   <span>역할</span>
-                  <span>현재 참여자 (수)</span>
+                  <span>현재 운영자 (수)</span>
+                  <span>지원자수</span>
                 </div>
                 <div className="roster-col-labels">
                   <span>코드</span>
                   <span>역할</span>
-                  <span>현재 참여자 (수)</span>
+                  <span>현재 운영자 (수)</span>
+                  <span>지원자수</span>
                 </div>
               </div>
 
               <div className="roster-grid">
                 {ROLES.map((r) => {
                   const count = r.members.length;
+                  const applicantCount = roleCounts[r.code] ?? 0;
                   return (
                     <div
                       key={r.code}
                       className={`roster-row ${count === 0 ? "empty" : ""}`}
                       role="button"
                       tabIndex={0}
-                      onClick={() => showComingSoon(`[${r.code}] ${r.name}`)}
+                      onClick={() => openVolunteerModal(r.code)}
                       onKeyDown={(e) => {
                         if (e.key === "Enter" || e.key === " ") {
                           e.preventDefault();
-                          showComingSoon(`[${r.code}] ${r.name}`);
+                          openVolunteerModal(r.code);
                         }
                       }}
                     >
@@ -761,13 +924,21 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                           </>
                         )}
                       </div>
+                      <div className="roster-applicants" title="해당 역할 지원자수">
+                        <span className={`applicant-count ${applicantCount > 0 ? "active" : ""}`}>
+                          지원 {applicantCount}명
+                        </span>
+                      </div>
                     </div>
                   );
                 })}
               </div>
 
               <div className="roster-foot">
-                <span>비식별 닉네임 기준 표시 · 동역자 온라인 지원 기능은 현재 준비 중입니다.</span>
+                <span>
+                  비식별 닉네임 기준 표시 · 역할을 클릭하면 해당 역할이 선택된 동역자 지원서가
+                  열리며, 지원 완료 시 지원자수가 자동 반영됩니다.
+                </span>
                 <span>전 분야 상시 모집 (복수 역할 참여 가능)</span>
               </div>
             </div>
@@ -820,7 +991,7 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                     <button
                       type="button"
                       className="btn btn-outline btn-sm"
-                      onClick={() => showComingSoon(`[${r.code}] ${r.name}`)}
+                      onClick={() => openVolunteerModal(r.code)}
                     >
                       이 역할로 지원
                     </button>
@@ -1076,7 +1247,7 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                   </span>
                 </div>
 
-                <div className="ai-table-wrap">
+                <div className="ai-table-wrap ai-table-desktop">
                   <table className="ai-table" aria-label="AI 계정 신청 목록">
                     <thead>
                       <tr>
@@ -1097,10 +1268,10 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                       ) : (
                         selectedVendorEntries.map((entry) => (
                           <tr key={entry.vendor.code}>
-                            <td>
+                            <td className="vendor-col">
                               <strong>{entry.vendor.vendor}</strong>
                             </td>
-                            <td>
+                            <td className="plan-col">
                               {entry.plan.label}
                               {entry.calc.isProrated && (
                                 <span
@@ -1134,12 +1305,61 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                   </table>
                 </div>
 
+                {/* Mobile card view for selected AI accounts */}
+                <div className="ai-mobile-list" aria-label="AI 계정 신청 목록 (모바일)">
+                  {selectedVendorEntries.length === 0 ? (
+                    <div className="ai-mobile-item" style={{ textAlign: "center", color: "var(--ink-muted)", fontSize: "13px" }}>
+                      위에서 신청할 벤더사(Anthropic · OpenAI)를 선택해 주세요.
+                    </div>
+                  ) : (
+                    selectedVendorEntries.map((entry) => (
+                      <div key={entry.vendor.code} className="ai-mobile-item">
+                        <div className="ai-mobile-item-top">
+                          <div>
+                            <strong style={{ display: "block", fontSize: "14px", color: "var(--ink)" }}>
+                              {entry.vendor.vendor}
+                            </strong>
+                            <span style={{ fontSize: "12.8px", color: "var(--ink-body)" }}>
+                              {entry.plan.label}
+                            </span>
+                            {entry.calc.isProrated && (
+                              <span
+                                style={{
+                                  display: "block",
+                                  fontSize: "11.2px",
+                                  color: "#8c5a0d",
+                                  fontWeight: 700,
+                                  marginTop: "2px",
+                                }}
+                              >
+                                일할 {entry.calc.billableDays}/{entry.calc.totalDays}일 · 100원 절상
+                              </span>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            className="ai-remove-btn"
+                            title="신청 목록에서 제거"
+                            onClick={() => handleToggleVendor(entry.vendor.code, false)}
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <div className="ai-mobile-item-bottom">
+                          <span className="period-cell">{entry.period}</span>
+                          <span className="ai-mobile-item-price">{formatKrw(entry.krw)}</span>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+
                 <div className="ai-total-bar">
                   <span>총 예상 원화 요금 (실시간 환율 · 100원 단위 절상 · 세금 별도)</span>
                   <strong>{formatKrw(totalKrw)}</strong>
                 </div>
 
-                <form onSubmit={handleAiSubmit}>
+                <form onSubmit={handleAiSubmit} noValidate={AI_NONPROFIT_PENDING}>
                   <div className="ai-inline-form">
                     <input
                       type="text"
@@ -1167,18 +1387,53 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                       placeholder="AI 사용 계정 (xxx@sansomang.com, 포탈메일 가능) *"
                       aria-label="AI 사용 계정 이메일"
                     />
+                    <textarea
+                      maxLength={1000}
+                      className="ai-full-field"
+                      value={applicantNote}
+                      onChange={(e) => setApplicantNote(e.target.value)}
+                      placeholder="남기는 말 (선택 · 보호자 성함/관계 등 전달 사항)"
+                      aria-label="남기는 말"
+                    />
                   </div>
                   <div className="ai-submit-notice">
                     ※ <strong>입금 계좌는 신청 승인 후 알림톡으로 안내</strong>됩니다. 연장 이용 시{" "}
                     <strong>매달 25일까지 연장 신청 및 입금이 완료</strong>되어야 연장 처리됩니다.
                   </div>
+                  <div className="ai-caution-box" role="note" aria-label="교회 AI 계정 신청 주의사항">
+                    <strong>신청 전 주의사항</strong>
+                    <ul>
+                      <li>팀/단체 계정으로 타 교회 성도님은 소속된 교회에 신청하셔야 합니다.</li>
+                      <li>신청은 만 18세 이상 산소망교회 소속 성도 및 교직원만 가능합니다.</li>
+                      <li>
+                        교회 소속 확인을 위해 알림톡 수신 연락처와 교회 제적부를 비교합니다
+                      </li>
+                      <li>
+                        자녀 또는 미등록 성도는 제적부에 등록된 보호자 연락처를 등록해 주세요
+                      </li>
+                    </ul>
+                  </div>
+                  {AI_NONPROFIT_PENDING && (
+                    <div className="ai-pending-banner" role="note">
+                      <strong>현재 산소망교회 비영리단체 인증을 신청 중입니다.</strong>
+                      <span>
+                        인증이 완료되는 대로 정식 신청 및 이용이 가능하며, 아래 버튼을 누르시면
+                        실제 신청 완료 시 표시되는 <strong>결과 화면(예시)</strong>을 미리 확인하실
+                        수 있습니다.
+                      </span>
+                    </div>
+                  )}
                   <button
                     type="submit"
                     className="btn btn-primary"
                     style={{ width: "100%" }}
                     disabled={aiSubmitting || isInvalidStartMonth || selectedVendorEntries.length === 0}
                   >
-                    {aiSubmitting ? "신청 내역 등록 중..." : "교회 AI 계정 신청하기"}
+                    {aiSubmitting
+                      ? "신청 내역 등록 중..."
+                      : AI_NONPROFIT_PENDING
+                      ? "교회 AI 계정 신청하기 (비영리단체 인증 진행 중 · 결과 예시 보기)"
+                      : "교회 AI 계정 신청하기"}
                   </button>
                 </form>
 
@@ -1190,7 +1445,21 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
 
                 {aiResult && (
                   <div className="ai-submit-result" role="status">
-                    <strong>✓ 교회 AI 계정 신청이 정상 등록되었습니다.</strong>
+                    {AI_NONPROFIT_PENDING ? (
+                      <>
+                        <div className="ai-preview-badge">
+                          비영리단체 인증 진행 중 · 신청 결과 화면 예시
+                        </div>
+                        <div className="ai-preview-note">
+                          현재 비영리단체 인증을 신청 중으로, 인증 완료 후 정식 신청 및 이용이
+                          가능합니다. 아래 화면은 실제 신청 완료 시 표시되는 안내 예시이며 실제
+                          접수는 진행되지 않습니다.
+                        </div>
+                        <strong>✓ [예시] 교회 AI 계정 신청이 정상 등록되었습니다.</strong>
+                      </>
+                    ) : (
+                      <strong>✓ 교회 AI 계정 신청이 정상 등록되었습니다.</strong>
+                    )}
                     <div>
                       신청번호: <code>{aiResult.applicationCode}</code> · 신청자:{" "}
                       {aiResult.applicantName} ({aiResult.applicantPhone})
@@ -1198,6 +1467,9 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                     <div>
                       AI 사용 계정: <strong>{aiResult.aiAccountEmail}</strong>
                     </div>
+                    {aiResult.applicantNote && (
+                      <div>남기는 말: {aiResult.applicantNote}</div>
+                    )}
                     <div style={{ margin: "6px 0" }}>
                       {aiResult.items.map((it) => (
                         <div key={it.id}>
@@ -1321,12 +1593,13 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
             <div className="faq-list">
               <details className="faq" open>
                 <summary>
-                  방송 분야(음향·영상·카메라·조명)에 지원하면 매주 주일 방송실 당번을 서야 하나요?
+                  방송 분야(음향·영상·카메라·조명)에 지원하면 매주 주일 방송실 사역을 맡아야 하나요?
                 </summary>
                 <p>
-                  아니요. 정기 방송실 당번은 모집 범위에서 제외됩니다. 전문 엔지니어와 개발자는 예배
-                  순서별 프리셋 설계, 음향·영상·조명 튜닝, 통합 제어 프로그램 구축 및 현장 리허설
-                  검증을 중심으로 참여합니다.
+                  아니요. 교회 방송실 사역 인원은 교회 자체 운영이며 정기 방송실 사역은 모집
+                  범위에서 제외됩니다. 음향·영상·카메라·조명·방송 시스템 통합 전문 엔지니어는
+                  통합 제어 프로그램과 시스템을 만들 때 예배 순서별 프리셋 설계, 음향·영상·조명
+                  튜닝 기준, 장비 연동 규격 및 현장 리허설 검증에 대한 기술 자문 역할로 참여합니다.
                 </p>
               </details>
               <details className="faq">
@@ -1372,7 +1645,7 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
                 <button
                   type="button"
                   className="btn btn-warm btn-lg"
-                  onClick={() => showComingSoon("동역자 지원서 작성하기")}
+                  onClick={() => openVolunteerModal()}
                 >
                   동역자 지원서 작성하기
                 </button>
@@ -1423,8 +1696,218 @@ export function PortalPage({ onNavigate }: PortalPageProps) {
         </div>
       </footer>
 
+      {volModalOpen && (
+        <div
+          className="modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="volModalTitle"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setVolModalOpen(false);
+          }}
+        >
+          <div className="modal-dialog">
+            <div className="modal-head">
+              <div>
+                <h2 id="volModalTitle">OpenChurch 동역자로 지원하기</h2>
+                <p>
+                  희망하는 역할을 복수 선택하실 수 있습니다. (예배 방송 전문 엔지니어는 프로그램 개발
+                  기술 자문으로 참여합니다.)
+                </p>
+              </div>
+              <button
+                type="button"
+                className="modal-close"
+                aria-label="닫기"
+                onClick={() => setVolModalOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+
+            <div className="modal-body">
+              <form onSubmit={handleVolunteerSubmit}>
+                <div className="vol-role-header">
+                  <label className="vol-section-label">
+                    희망 역할 선택 * ({volRoles.length}개 선택됨 · 복수 선택 가능)
+                  </label>
+                  <label className="vol-clear-check">
+                    <input
+                      type="checkbox"
+                      checked={volRoles.length === 0}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          setVolRoles([]);
+                        }
+                      }}
+                    />
+                    <span>전체 해제</span>
+                  </label>
+                </div>
+
+                <div className="vol-role-grid" role="group" aria-label="희망 역할 목록">
+                  {ROLES.map((r) => {
+                    const checked = volRoles.includes(r.code);
+                    return (
+                      <label key={r.code} className={`vol-role-opt ${checked ? "checked" : ""}`}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleVolRole(r.code)}
+                        />
+                        <span className="vol-role-code">{r.code}</span>
+                        <span className="vol-role-name">{r.name}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+
+                <div className="vol-form-grid">
+                  <div className="vol-field">
+                    <label htmlFor="volName">이름 또는 닉네임 *</label>
+                    <input
+                      id="volName"
+                      type="text"
+                      required
+                      maxLength={80}
+                      value={volName}
+                      onChange={(e) => setVolName(e.target.value)}
+                      placeholder="예: 홍길동 (또는 닉네임)"
+                    />
+                  </div>
+                  <div className="vol-field">
+                    <label htmlFor="volContact">이메일 *</label>
+                    <input
+                      id="volContact"
+                      type="email"
+                      required
+                      maxLength={120}
+                      value={volContact}
+                      onChange={(e) => setVolContact(e.target.value)}
+                      placeholder="예: gildong@sansomang.com (포탈메일 가능)"
+                    />
+                  </div>
+                </div>
+
+                <div className="vol-form-grid">
+                  <div className="vol-field">
+                    <label htmlFor="volAffiliation">소속</label>
+                    <select
+                      id="volAffiliation"
+                      value={volAffiliation}
+                      onChange={(e) => setVolAffiliation(e.target.value)}
+                    >
+                      <option value="">소속을 선택해 주세요</option>
+                      <option value="산소망교회">산소망교회</option>
+                      <option value="타 교회 성도">타 교회 성도</option>
+                      <option value="외부 오픈소스 기여자">외부 오픈소스 기여자</option>
+                      <option value="기타">기타</option>
+                    </select>
+                  </div>
+                  <div className="vol-field">
+                    <label htmlFor="volAvailability">참여 가능 시간</label>
+                    <select
+                      id="volAvailability"
+                      value={volAvailability}
+                      onChange={(e) => setVolAvailability(e.target.value)}
+                    >
+                      <option value="">참여 가능 시간을 선택해 주세요</option>
+                      <option value="주 1~2시간 (주말·비정기)">주 1~2시간 (주말·비정기)</option>
+                      <option value="주 2~4시간 (평일 저녁·주말)">주 2~4시간 (평일 저녁·주말)</option>
+                      <option value="주 4~6시간">주 4~6시간</option>
+                      <option value="주 6시간 이상">주 6시간 이상</option>
+                      <option value="기술 자문 (필요 시 수시 협의)">기술 자문 (필요 시 수시 협의)</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="vol-field">
+                  <label htmlFor="volPortfolio">GitHub 또는 포트폴리오 링크 (선택)</label>
+                  <input
+                    id="volPortfolio"
+                    type="text"
+                    maxLength={300}
+                    value={volPortfolio}
+                    onChange={(e) => setVolPortfolio(e.target.value)}
+                    placeholder="https://github.com/username"
+                  />
+                </div>
+
+                <div className="vol-field">
+                  <label htmlFor="volExperience">경력 · 기술 스택 · 참여 동기</label>
+                  <textarea
+                    id="volExperience"
+                    maxLength={4000}
+                    value={volExperience}
+                    onChange={(e) => setVolExperience(e.target.value)}
+                    placeholder="담당해 보신 분야, 보유 기술이나 자문 가능한 영역, 참여 동기를 자유롭게 적어 주세요."
+                  />
+                </div>
+
+                <div className="vol-caution-box" role="note" aria-label="동역자 지원 주의사항">
+                  <strong>신청 전 주의사항 및 일정 안내</strong>
+                  <div className="vol-caution-item">
+                    <div>
+                      <strong>모집기간</strong> : ~ 2027.02.20(토)
+                    </div>
+                  </div>
+                  <div className="vol-caution-item">
+                    <div>
+                      <strong>신청결과 안내</strong> : (1차) 2027.02.25(목), (2차) 2027.02.27(토)
+                    </div>
+                    <div className="vol-caution-sub">
+                      * 이메일 연락드리며, 미응답자에 한해 2차 발송합니다.
+                    </div>
+                  </div>
+                  <div className="vol-caution-item">
+                    <div>
+                      <strong>임기기간</strong> : 2027.03.01 ~ 2027.12.31
+                    </div>
+                    <div className="vol-caution-sub">
+                      * 각 파트별 승인 권한 있는 운영진은 임기기간이 존재하며, 팀원 참여자는
+                      임기기간이 없습니다.
+                    </div>
+                  </div>
+                </div>
+
+                {volError && (
+                  <div className="ai-submit-error" role="alert" style={{ marginBottom: "14px" }}>
+                    {volError}
+                  </div>
+                )}
+
+                {volResult && (
+                  <div className="ai-submit-result" role="status" style={{ marginBottom: "14px" }}>
+                    <strong>✓ 동역자 지원서가 정상 등록되었습니다.</strong>
+                    <div>
+                      지원번호: <code>{volResult.applicationCode}</code> · 지원자:{" "}
+                      {volResult.applicantName} ({volResult.applicantContact})
+                    </div>
+                    <div>희망 역할: {volResult.roleCodes.join(", ")}</div>
+                    <div>관리자 확인 및 승인 후 신청결과 안내 일정에 맞춰 이메일로 개별 안내해 드립니다.</div>
+                  </div>
+                )}
+
+                <div className="modal-actions">
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={() => setVolModalOpen(false)}
+                  >
+                    닫기
+                  </button>
+                  <button type="submit" className="btn btn-primary" disabled={volSubmitting}>
+                    {volSubmitting ? "지원서 등록 중..." : "신청하기"}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className={`site-toast ${toastMsg ? "show" : ""}`} role="status" aria-live="polite">
-        ⏳ <strong>준비 중</strong> · {toastMsg}
+        ✓ {toastMsg}
       </div>
     </>
   );
