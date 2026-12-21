@@ -1,6 +1,5 @@
 package com.sansomang.openchurch.web;
 
-import com.sansomang.openchurch.service.AiApplicationService;
 import com.sansomang.openchurch.service.ExchangeRateService;
 import com.sansomang.openchurch.service.VolunteerApplicationService;
 import org.springframework.http.HttpStatus;
@@ -14,15 +13,12 @@ import java.util.Map;
 @RequestMapping("/api")
 public class PublicApiController {
     private final ExchangeRateService exchangeRateService;
-    private final AiApplicationService aiApplicationService;
     private final VolunteerApplicationService volunteerApplicationService;
 
     public PublicApiController(
             ExchangeRateService exchangeRateService,
-            AiApplicationService aiApplicationService,
             VolunteerApplicationService volunteerApplicationService) {
         this.exchangeRateService = exchangeRateService;
-        this.aiApplicationService = aiApplicationService;
         this.volunteerApplicationService = volunteerApplicationService;
     }
 
@@ -38,10 +34,9 @@ public class PublicApiController {
     }
 
     @PostMapping("/ai-applications")
-    public ResponseEntity<AiApplicationService.ApplicationDetail> createAiApplication(
-            @RequestBody AiApplicationService.CreateApplicationCommand request) {
-        AiApplicationService.ApplicationDetail saved = aiApplicationService.createApplication(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(saved);
+    public ResponseEntity<Map<String, String>> rejectAiApplication() {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(Map.of("code", "AI_APPLICATIONS_CLOSED", "message", "현재 AI 계정 신청을 받지 않습니다."));
     }
 
     @GetMapping("/volunteer-applications/role-counts")
