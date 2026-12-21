@@ -285,21 +285,19 @@ public class VolunteerApplicationService {
 
     private String generateApplicationCode(YearMonth month) {
         String ym = String.format("%04d%02d", month.getYear(), month.getMonthValue());
-        String prefix = "VOL-" + ym + "-";
-        Long seq = jdbc.sql("SELECT COUNT(*) + 1 FROM volunteer_application WHERE application_code LIKE :p")
-                .param("p", prefix + "%")
+        Long seq = jdbc.sql("""
+                INSERT INTO application_code_sequence (code_prefix, year_month, last_seq, updated_at)
+                VALUES ('VOL', :ym, 1, NOW())
+                ON CONFLICT (code_prefix, year_month)
+                DO UPDATE SET
+                    last_seq = application_code_sequence.last_seq + 1,
+                    updated_at = NOW()
+                RETURNING last_seq
+                """)
+                .param("ym", ym)
                 .query(Long.class)
                 .single();
-        String candidate = String.format("%s%04d", prefix, seq == null ? 1L : seq);
-        Integer exists = jdbc.sql("SELECT COUNT(*) FROM volunteer_application WHERE application_code = :c")
-                .param("c", candidate)
-                .query(Integer.class)
-                .single();
-        if (exists != null && exists > 0) {
-            String suffix = String.format("%04d", new Random().nextInt(10000));
-            return prefix + suffix;
-        }
-        return candidate;
+        return String.format("VOL-%s-%04d", ym, seq);
     }
 
     private static String trimToEmpty(String s) {

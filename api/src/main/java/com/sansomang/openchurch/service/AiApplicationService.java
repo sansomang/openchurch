@@ -349,17 +349,19 @@ public class AiApplicationService {
 
     private String generateApplicationCode(YearMonth month) {
         String ym = String.format("%04d%02d", month.getYear(), month.getMonthValue());
-        String suffix = String.format("%04d", new Random().nextInt(10000));
-        Long seq = jdbc.sql("SELECT COUNT(*) + 1 FROM ai_account_application WHERE start_month = :m")
-                .param("m", month.toString())
+        Long seq = jdbc.sql("""
+                INSERT INTO application_code_sequence (code_prefix, year_month, last_seq, updated_at)
+                VALUES ('AI', :ym, 1, NOW())
+                ON CONFLICT (code_prefix, year_month)
+                DO UPDATE SET
+                    last_seq = application_code_sequence.last_seq + 1,
+                    updated_at = NOW()
+                RETURNING last_seq
+                """)
+                .param("ym", ym)
                 .query(Long.class)
                 .single();
-        String candidate = String.format("AI-%s-%04d", ym, seq);
-        Integer exists = jdbc.sql("SELECT COUNT(*) FROM ai_account_application WHERE application_code = :c")
-                .param("c", candidate)
-                .query(Integer.class)
-                .single();
-        return (exists != null && exists > 0) ? ("AI-" + ym + "-" + suffix) : candidate;
+        return String.format("AI-%s-%04d", ym, seq);
     }
 
     private static int ceilTo100Krw(BigDecimal rawKrw) {
