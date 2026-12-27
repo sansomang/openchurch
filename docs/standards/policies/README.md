@@ -1,0 +1,6 @@
+# Security and approval
+- Entra/authorized identity, server-side role and church isolation, least privilege, separate privileged accounts, revocation, secret-free repositories. No default credentials; fail closed when absent.
+- Owner-designated PR approval, protected main, CI, CODEOWNERS and documented review. The operations team leader approves operational readiness, then PM or designated development lead independently approves release; TA executes the exact approved digest, another designated person verifies. No self approval or same-person double approval. Actual platform support and protection must be tested before automation.
+- Preview content and AI responses are untrusted; prohibited access to operational systems/secret storage/host/other church databases; scoped API, restricted egress and resource/time limits. Retain minimal approval and audit metadata.
+- Retention, consent/withdrawal, access scope, incident reporting and breach notices depend on applicable law and authorized church policy. Treat sensitive religious-affiliation information with heightened protection. Never include real personal information in source, fixtures, logs or preview.
+- Broadcast Preview/Program split, manual emergency controls, explicit approval of bounded remediation, device-state verification and lawful on-site monitoring.

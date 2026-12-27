@@ -1,0 +1,24 @@
+framework_abbreviations:
+  OpenChurch: opch
+  OpenTest: optt
+  portal: portal
+version:
+  display: "vMAJOR.MM"
+  semver: "MAJOR.MINOR.0"
+patterns:
+  common_service: "system-task"
+  church_service: "org-system-task"
+  logical_database: "org_system"
+  storage: "lowercase_alphanumeric"
+  church_repository: "org-system"
+examples:
+  opch: ["openchurch-web", "openchurch-api", "openchurch-db"]
+  portal: ["demo-portal-web", "demo-portal-api", "demo-portal-db"]
+  optt: ["demo-opentest-web", "demo-opentest-api", "demo-opentest-db", "demo-opentest-preview"]
+  infra_repository: "demo-infra"
+  databases: ["openchurch", "demo_portal", "demo_opentest"]
+hosts:
+  portal: www.church-a.example
+  participation: opentest.church-a.example
+  reserved: [onair.church-a.example, workhub.church-a.example]
+  restricted_monitoring: monitor.church-a.example

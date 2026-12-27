@@ -1,0 +1,2 @@
+# Database specification
+PostgreSQL instances/logical databases are separated per service/church. Define tables, columns, domains, type, PK/FK, index, nullability, classification, retention, comments, ERD and Flyway migration. Prefer expand/contract, preserve migration history and verify independent backups and isolated restore before schema changes. Migration and runtime accounts are distinct. Compare live catalog and migration checksums against approved specification; don't use production data in CI.

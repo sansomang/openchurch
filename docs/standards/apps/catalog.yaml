@@ -1,0 +1,31 @@
+schema: 1
+architecture_version: "v0.03"
+applications:
+  - id: opch
+    role: common-framework
+    build_path: frameworks/openchurch
+    design: approved
+    implementation: verify
+  - id: portal
+    role: church-instance
+    framework: opch
+    design: approved
+    implementation: verify
+  - id: optt
+    role: participation-framework
+    build_path: frameworks/opentest
+    design: approved
+    implementation: verify
+  - id: opentest
+    role: church-participation-instance
+    framework: optt
+    design: approved
+    implementation: verify
+  - id: onair
+    role: reserved-broadcast-service
+    design: reserved
+    implementation: not_deployed
+  - id: workhub
+    role: reserved-collaboration-service
+    design: reserved
+    implementation: not_deployed

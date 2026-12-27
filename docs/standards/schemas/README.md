@@ -1,0 +1,2 @@
+# Schema policy
+Use versioned JSON Schema for permitted declarative OpenTest changes, app specs and event payloads. Reject unknown properties, unapproved component types, oversized or deeply nested input and executable content. Render only approved components in an isolated preview. No raw code, remote shell, arbitrary URL fetch, dependency installation or DB access. Verify both valid fixtures and rejected inputs.

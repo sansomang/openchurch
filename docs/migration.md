@@ -4,7 +4,7 @@
 
 ## openchurch-web
 
-[README 원문](../web/README.md)
+[README 원문](../frameworks/openchurch/web/README.md)
 
 | 원본 커밋 | 제목 |
 |---|---|

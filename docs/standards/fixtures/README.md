@@ -1,0 +1,2 @@
+# Synthetic fixtures
+Use fictional church domains under .example, synthetic identifiers, placeholder text and invented consent states. Include valid and invalid request/response, cross-church rejection, disabled intake, unauthorized admin route, revoked role, unknown JSON, editor round trip, restore consistency and duplicate source-ID cases. Do not copy production databases, real personal data, passwords or unpublished worship content.

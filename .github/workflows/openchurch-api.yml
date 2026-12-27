@@ -6,9 +6,16 @@ on:
   push:
     branches: [main]
     paths:
-      - 'api/**'
-      - 'db/init/**'
+      - 'frameworks/openchurch/api/**'
+      - 'frameworks/openchurch/db/**'
       - '.github/workflows/openchurch-api.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish verified image to GHCR (main only; separate release authorization required)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -19,7 +26,6 @@ env:
 jobs:
   verify:
     name: Build and verify API container
-    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -33,7 +39,7 @@ jobs:
           docker build --pull \
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" \
-            --tag "$IMAGE:sha-$GITHUB_SHA" api
+            --tag "$IMAGE:sha-$GITHUB_SHA" frameworks/openchurch/api
       - &smoke
         name: Verify PostgreSQL readiness, login and administrator permissions
         shell: bash
@@ -49,7 +55,7 @@ jobs:
           docker run -d --name openchurch-ci-db --network openchurch-ci \
             -e POSTGRES_DB=openchurch_db -e POSTGRES_PASSWORD \
             -e OPENCHURCH_DB_APP_PASSWORD -e OPENCHURCH_DB_MIGRATE_PASSWORD \
-            --mount "type=bind,source=$PWD/db/init/001-bootstrap-roles.sh,target=/docker-entrypoint-initdb.d/001-bootstrap-roles.sh,readonly" \
+            --mount "type=bind,source=$PWD/frameworks/openchurch/db/init/001-bootstrap-roles.sh,target=/docker-entrypoint-initdb.d/001-bootstrap-roles.sh,readonly" \
             postgres:18-alpine
           for _ in {1..40}; do
             if docker exec openchurch-ci-db pg_isready -h 127.0.0.1 -U postgres -d openchurch_db >/dev/null; then break; fi
@@ -111,7 +117,8 @@ jobs:
 
   publish:
     name: Publish verified API image to GHCR
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
