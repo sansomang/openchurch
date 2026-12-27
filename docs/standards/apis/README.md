@@ -1,0 +1,2 @@
+# API contract
+Define OpenAPI for each feature; specify authentication, tenant/resource authorization, request/response schema, error codes, pagination, idempotency, input limits and backwards compatibility. Distinguish public, member and admin API routes. Verify each request and do not fall back to public behavior upon authorization failure. Never embed raw credentials or private content in examples. Contract and isolation tests are required before release.

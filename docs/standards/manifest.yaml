@@ -1,0 +1,38 @@
+schema: 1
+architecture_version: "v0.03"
+design_status: approved
+approved_on: "2026-12-27"
+implementation_status: not_verified
+frameworks:
+  - id: opch
+    name: OpenChurch
+    path: frameworks/openchurch
+  - id: optt
+    name: OpenTest
+    path: frameworks/opentest
+registry:
+  architecture: docs/architecture/README.md
+  naming: docs/standards/naming/rules.yaml
+  data: docs/standards/data/README.md
+  apps: docs/standards/apps/catalog.yaml
+  api: docs/standards/apis/README.md
+  db: docs/standards/db/README.md
+  schemas: docs/standards/schemas/README.md
+  policies: docs/standards/policies/README.md
+  fixtures: docs/standards/fixtures/README.md
+  monitoring: docs/standards/monitoring/README.md
+  analytics: docs/standards/analytics/README.md
+required_gates:
+  - naming-check
+  - app-spec-check
+  - data-standard-check
+  - db-schema-check
+  - api-contract-check
+  - security-check
+  - markdown-check
+  - opentest-policy-check
+  - monitoring-check
+  - analytics-check
+  - performance-check
+  - spec-review-check
+gate_status: implementation_pending

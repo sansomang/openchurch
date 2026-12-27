@@ -1,0 +1,2 @@
+# Monitoring contract
+Register service healthcheck, availability, readiness, latency, error rate, resource usage, queue depth, DB connection/lock/backup status and alert thresholds; use independent availability probes and restricted dashboard access. Define SLO, measurement interval, severity, responsible role and runbook. Log only necessary structured metadata, no personal content or secrets. Actual tools, thresholds and capacity require deployment-specific verification.

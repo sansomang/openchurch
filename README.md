@@ -43,7 +43,8 @@ docker compose up -d --build
 ## 시작하기
 
 1. [공개 아키텍처](docs/architecture/README.md)에서 공통 제품과 교회별 설정의 경계를 확인합니다.
-2. [기여 방법](CONTRIBUTING.md)을 읽고 변경할 모듈을 선택합니다.
-3. 보안 문제는 [보안 안내](SECURITY.md)에 따라 비공개로 제보합니다.
+2. [표준 Registry](docs/standards/README.md)와 [manifest](docs/standards/manifest.yaml), [개발 가이드](GUIDELINE.md)를 확인합니다.
+3. [기여 방법](CONTRIBUTING.md)을 읽고 변경할 모듈을 선택합니다.
+4. 보안 문제는 [보안 안내](SECURITY.md)에 따라 비공개로 제보합니다.
 
 [MIT License](LICENSE) · [저장소 통합 기록](docs/migration.md)

@@ -1,0 +1,2 @@
+# Data Dictionary
+DA/DBA maintains common words, terms, domains, codes and Ministry of the Interior and Safety public-data-standard mapping in versioned YAML. Each entry records identifier, Korean/English term, definition, type, length, permitted values, nullability, classification, applicable source/version, retention and extension rules. Church-specific fields belong in the church's private specification. No real members or records in examples. Source ID and provenance are required for authorized imports; verify deduplication, deletion and consent.

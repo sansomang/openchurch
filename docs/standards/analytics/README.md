@@ -1,0 +1,2 @@
+# Analytics contract
+Register event ID, purpose, minimal attributes, permitted aggregation, retention, access, consent basis, deletion/withdrawal and reporting. Prohibit names, emails, prayer/counseling text and other personal data as analytics attributes. Report submission counts as records unless unique-person aggregation is verified; define timezone and boundaries. Validate anonymization/aggregation and failure modes before activation.
