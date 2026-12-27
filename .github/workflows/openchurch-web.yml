@@ -4,12 +4,14 @@ on:
   pull_request:
     branches: [main]
     paths:
-      - 'web/**'
+      - 'frameworks/openchurch/web/**'
+      - 'docs/standards/**'
+      - 'compose.yaml'
       - '.github/workflows/openchurch-web.yml'
   push:
     branches: [main]
     paths:
-      - 'web/**'
+      - 'frameworks/openchurch/web/**'
       - '.github/workflows/openchurch-web.yml'
   workflow_dispatch:
 
@@ -36,7 +38,7 @@ jobs:
           docker build --pull \
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
-            --tag "${IMAGE}:sha-${GITHUB_SHA}" web
+            --tag "${IMAGE}:sha-${GITHUB_SHA}" frameworks/openchurch/web
       - &smoke
         name: Verify home and administrator SPA routes
         shell: bash

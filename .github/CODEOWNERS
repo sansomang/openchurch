@@ -1,14 +1,14 @@
-# v1.30 role teams. CODEOWNERS requires repository Write access.
-# One independent reviewer and CI remain required; deployment approval is separate.
-* @sansomang/aa @sansomang/dev @sansomang/admin
-/web/ @sansomang/ui-ux @sansomang/dev @sansomang/admin
-/api/ @sansomang/aa @sansomang/dev @sansomang/admin
-/db/ @sansomang/da-dba @sansomang/admin
-/portal/ @sansomang/ui-ux @sansomang/aa @sansomang/admin
-/ai/ @sansomang/aa @sansomang/dev @sansomang/admin
-/broadcast/ @sansomang/avsys @sansomang/dev @sansomang/admin
-/infra/ @sansomang/ta @sansomang/admin
-/deploy/ @sansomang/ta @sansomang/admin
-/examples/ @sansomang/dev @sansomang/aa @sansomang/admin
-/docs/ @sansomang/aa @sansomang/dev @sansomang/admin
+# v0.03 framework paths. The designated admin team needs explicit repository write access.
+# CODEOWNERS alone does not establish organization ownership or independent approval.
+# The repository administrator must verify role memberships and protection rules.
+* @sansomang/admin
+/frameworks/openchurch/web/ @sansomang/admin
+/frameworks/openchurch/api/ @sansomang/admin
+/frameworks/openchurch/db/ @sansomang/admin
+/frameworks/opentest/ @sansomang/admin
+/broadcast/ @sansomang/admin
+/monitoring/ @sansomang/admin
+/tools/ @sansomang/admin
+/examples/ @sansomang/admin
+/docs/ @sansomang/admin
 /.github/ @sansomang/admin

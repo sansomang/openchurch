@@ -57,3 +57,17 @@ jobs:
               raise SystemExit("\n".join(errors))
           print(f"Checked {len(files)} tracked files")
           PY
+      - name: Validate local Compose requires explicit credentials
+        shell: bash
+        run: |
+          unset OPENCHURCH_DB_SUPERUSER_PASSWORD OPENCHURCH_DB_MIGRATE_PASSWORD OPENCHURCH_DB_APP_PASSWORD OPENCHURCH_ADMIN_PASSWORD
+          if docker compose --env-file /dev/null config --quiet >/dev/null 2>&1; then
+            echo "Missing credentials unexpectedly accepted" >&2
+            exit 1
+          fi
+          env_file=$(mktemp)
+          trap 'rm -f "$env_file"' EXIT
+          for key in OPENCHURCH_DB_SUPERUSER_PASSWORD OPENCHURCH_DB_MIGRATE_PASSWORD OPENCHURCH_DB_APP_PASSWORD OPENCHURCH_ADMIN_PASSWORD; do
+            printf '%s=%s\n' "$key" "$(openssl rand -hex 24)" >> "$env_file"
+          done
+          docker compose --env-file "$env_file" config --quiet

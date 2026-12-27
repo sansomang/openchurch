@@ -38,12 +38,15 @@ public class AdminAuthService implements ApplicationRunner {
     public AdminAuthService(
             JdbcClient jdbc,
             @Value("${openchurch.admin.username:admin}") String bootstrapUsername,
-            @Value("${openchurch.admin.password:openchurch-admin-2026!}") String bootstrapPassword,
-            @Value("${openchurch.admin.display-name:산소망교회 관리자}") String bootstrapDisplayName,
+            @Value("${openchurch.admin.password}") String bootstrapPassword,
+            @Value("${openchurch.admin.display-name:예시교회 관리자}") String bootstrapDisplayName,
             @Value("${openchurch.admin.session-hours:12}") long sessionHours,
             @Value("${openchurch.admin.cookie-secure:false}") boolean cookieSecure) {
         this.jdbc = jdbc;
         this.bootstrapUsername = bootstrapUsername.trim();
+        if (bootstrapPassword == null || bootstrapPassword.isBlank()) {
+            throw new IllegalArgumentException("An explicit administrator bootstrap password is required");
+        }
         this.bootstrapPassword = bootstrapPassword;
         this.bootstrapDisplayName = bootstrapDisplayName.trim();
         this.sessionHours = sessionHours;
