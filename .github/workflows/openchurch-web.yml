@@ -3,17 +3,18 @@ name: OpenChurch Web
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'frameworks/openchurch/web/**'
-      - 'docs/standards/**'
-      - 'compose.yaml'
-      - '.github/workflows/openchurch-web.yml'
   push:
     branches: [main]
     paths:
       - 'frameworks/openchurch/web/**'
       - '.github/workflows/openchurch-web.yml'
   workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Publish verified image to GHCR (main only; separate release authorization required)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: read
@@ -24,7 +25,6 @@ env:
 jobs:
   verify:
     name: Build and verify web container
-    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -58,7 +58,8 @@ jobs:
 
   publish:
     name: Publish verified web image to GHCR
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: verify
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish == true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
